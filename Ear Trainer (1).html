@@ -1,0 +1,367 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Ear Trainer</title>
+<meta name="claude:search" content="An ear training game with three drills: name how a note moves inside a chord, recognize minor and major 2nds and 7ths, or identify scale notes after a I IV V I progression. A piano keyboard then shows the notes and accuracy is tracked.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* layout: one column practice bench: mode tabs, player, answers, keyboard, settings */
+:root{--bg:#eef1f4;--panel:#fff;--fg:#18222f;--mute:#5b6878;--line:#cfd6de;--accent:#8a5a00;--on:#fff;--lit:#e0a22b;--good:#17714a;--bad:#b3362c;--white:#fff;--black:#1d2733}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111820;--panel:#1a242f;--fg:#e8edf3;--mute:#9aa8b9;--line:#33414f;--accent:#e9b04a;--on:#151005;--good:#5ccf98;--bad:#ff8a7d;--white:#dfe5ec;--black:#090d12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111820;--panel:#1a242f;--fg:#e8edf3;--mute:#9aa8b9;--line:#33414f;--accent:#e9b04a;--on:#151005;--good:#5ccf98;--bad:#ff8a7d;--white:#dfe5ec;--black:#090d12;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1{font:700 28px/1.1 "Space Grotesk",system-ui,sans-serif;margin:0}
+button{font:500 14px Inter,system-ui,sans-serif;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+#play{font-size:17px;padding:16px;flex:1}
+#score{color:var(--mute);font-variant-numeric:tabular-nums}
+#msg{min-height:3em;margin:0;font-weight:500}
+#answers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sub{margin:0;color:var(--mute)}
+#answers.notes{grid-template-columns:repeat(4,1fr)}
+.seg[hidden]{display:none}
+#answers button{min-height:68px;font:700 22px "Space Grotesk",system-ui,sans-serif}
+#answers .good{border:2px solid var(--good);color:var(--good);font-weight:600}
+#answers .bad{border:2px solid var(--bad);color:var(--bad)}
+#keys{width:100%;height:auto;display:block}
+#keys rect{stroke:var(--black);stroke-width:1}
+#keys .w{fill:var(--white)}#keys .b{fill:var(--black)}#lines{width:100%;height:auto;display:block}
+#lines[hidden]{display:none}
+#lines path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+#lines .line{stroke:var(--mute);stroke-width:3.5}
+#lines .move{stroke:var(--bad);stroke-width:5;stroke-dasharray:1;animation:trace 3.6s linear}
+@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){#lines .move{animation:none}}
+#lines circle{fill:var(--fg)}#lines text{fill:var(--bg);font:700 12px Inter,system-ui,sans-serif;text-anchor:middle}
+#keys .held{fill:#7f9cc0}#keys .lit{fill:var(--lit)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600}
+details>div{margin-top:12px}
+label{display:flex;gap:6px;align-items:center}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:4px 0;border-top:1px solid var(--line)}td+td{text-align:right}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+</style>
+<main>
+  <div class="row" style="justify-content:space-between"><h1>Ear trainer</h1><div id="score"></div></div>
+  <div class="row seg" id="modes" role="group" aria-label="Drill"></div>
+  <p class="sub" id="intro"></p>
+  <div class="row seg" id="quals" role="group" aria-label="Chord type or direction"></div>
+  <div class="row seg" id="sets" role="group" aria-label="Degree to practice"></div>
+  <div class="row"><button id="play" class="primary">Play first question</button><button id="repeat" disabled>Repeat</button></div>
+  <p id="focus" class="sub" aria-live="polite"></p>
+  <p id="msg" aria-live="polite">Turn your sound on, then press play.</p>
+  <div id="answers"></div>
+  <svg id="lines" viewBox="0 0 580 120" role="img" aria-label="One line for each chord note. After you answer, the line that moved shows its movement"></svg>
+  <svg id="keys" viewBox="0 0 580 80" role="img" aria-label="Piano keyboard showing the notes after you answer"></svg>
+  <details><summary>Your accuracy</summary><div><table id="stats"></table><p><button id="reset">Reset accuracy</button></p></div></details>
+</main>
+<script>
+// root position: 1 at the bottom, 3 in the middle, 5 on top. held: the two still notes; path: the moving voice (semitones from the root)
+const MOVES=[
+  ["1","171",[4,7],[0,-1,0]],["1","121",[4,7],[0,2,0]],
+  ["3","323",[0,7],[4,2,4]],["3","343",[0,7],[4,5,4]],
+  ["5","545",[0,4],[7,5,7]],["5","565",[0,4],[7,9,7]],
+].map(([deg,id,held,path])=>({deg,id,held,path,name:[...id].join(" – ")}));
+const SETS=[["1","1st"],["3","3rd"],["5","5th"],["all","All mixed"]];
+const $=id=>document.getElementById(id);
+let S={};
+try{S=JSON.parse(localStorage.getItem("moves")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("moves",JSON.stringify(S))}catch(e){}};
+let q=null,answered=false,right=0,total=0,streak=0,ctx,voices=[],timers=[];
+const STEP=1.1,END=1.8;
+let set=SETS.some(x=>x[0]===S.set)?S.set:"all";
+const movesFor=d=>MOVES.filter(m=>d==="all"||m.deg===d);
+const QUALS=[["maj","Major"],["min","Minor"],["both","Major + minor"]];
+let qual=QUALS.some(x=>x[0]===S.qual)?S.qual:"maj";
+// minor flattens the 3rd and 6th; the 7th stays major (harmonic minor)
+const tune=(x,minor)=>minor&&(x===4||x===9)?x-1:x;
+const chord=(m,r,minor)=>m.held.map(x=>r+tune(x,minor));
+const key=(m,minor)=>(minor?"m":"")+m.id;
+const INTERVALS=[["m2","Minor 2nd",1],["M2","Major 2nd",2],["m7","Minor 7th",10],["M7","Major 7th",11]].map(([id,name,size])=>({id,name,size}));
+const DIRS=[["up","Up"],["down","Down"],["together","Together"],["mixed","Mixed"]];
+let mode=["int","note"].includes(S.mode)?S.mode:"chord",dir=DIRS.some(x=>x[0]===S.dir)?S.dir:"up";
+// flats are shown only when every question is minor
+const label=(m,minor)=>minor?m.name.replace(/3/g,"♭3").replace("6","♭6"):m.name;
+
+// everything sounds, and shows on the keyboard, this many semitones below the numbers used in the drills
+const SHIFT=-12;
+let bus,busFor;
+// a compressor and a short, soft room reverb shared by every note
+function output(){
+  if(busFor===ctx)return bus;
+  busFor=ctx;bus=ctx.createGain();
+  const comp=ctx.createDynamicsCompressor(),room=ctx.createConvolver(),wet=ctx.createGain();
+  const n=Math.floor(ctx.sampleRate*1.4),ir=ctx.createBuffer(2,n,ctx.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3}
+  room.buffer=ir;wet.gain.value=.16;
+  bus.connect(comp);bus.connect(room).connect(wet).connect(comp);comp.connect(ctx.destination);
+  return bus;
+}
+// piano-like tone: struck attack, slightly stretched overtones that fade faster than the fundamental
+function tone(m,start,len,vol){
+  const f=440*2**((m+SHIFT-69)/12),end=start+len+.5;
+  const g=ctx.createGain(),soft=ctx.createBiquadFilter();
+  g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(vol*.8,start+.006);
+  g.gain.setTargetAtTime(vol*.12,start+.006,.8);g.gain.setTargetAtTime(0,start+len,.09);
+  soft.type="lowpass";soft.Q.value=.5;
+  soft.frequency.setValueAtTime(Math.min(f*14,9000),start);soft.frequency.setTargetAtTime(Math.min(f*5,3500),start,.35);
+  g.connect(soft).connect(output());
+  [[1,.6,-1.2],[1,.6,1.2],[2,.55],[3,.3],[4,.2],[5,.11],[6,.08],[7,.04],[8,.025]].forEach(([h,a,cents=0])=>{
+    const o=ctx.createOscillator(),p=ctx.createGain();
+    o.frequency.value=f*h*Math.sqrt(1+.0004*h*h);o.detune.value=cents;
+    p.gain.setValueAtTime(a,start);if(h>1)p.gain.setTargetAtTime(a*.15,start,1.4/h);
+    o.connect(p).connect(g);o.start(start);o.stop(end);voices.push(o);
+  });
+}
+// two chord tones are held while only the third one moves
+function play(move,show){
+  const minor=q.minor,interval=mode==="int";
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume();
+  voices.forEach(o=>{try{o.stop()}catch(e){}});voices=[];
+  timers.forEach(clearTimeout);timers=[];light([]);
+  draw(show&&!interval?move:null,minor);
+  const t=ctx.currentTime+.05,r=q.root;
+  if(interval){
+    const notes=[r,r+move.size];if(q.dir==="down")notes.reverse();
+    if(q.dir==="together"){notes.forEach(m=>tone(m,t,END,.14));if(show)light([],...notes);return}
+    notes.forEach((m,i)=>{
+      tone(m,t+i*.8,i?END:.8,.16);
+      if(show)timers.push(setTimeout(()=>light(i?[notes[0]]:[],m),i*800+50));
+    });
+    return;
+  }
+  const held=chord(move,r,minor);
+  held.forEach(m=>tone(m,t,STEP*2+END,.12));
+  move.path.forEach((step,i)=>{
+    const x=tune(step,minor);
+    tone(r+x,t+i*STEP,i===2?END:STEP,.12);
+    if(show)timers.push(setTimeout(()=>light(held,r+x),i*STEP*1000+50));
+  });
+}
+// each cycle: 10 general questions, then 10 on the two answers with the lowest percentage
+const ROUND=10,WINDOW=10;
+const ctxKey=()=>mode==="int"?"int:"+dir:qual+":"+set;
+const options=()=>mode==="int"?INTERVALS:movesFor(set);
+const keysOf=o=>mode==="int"?["i:"+o.id]:(qual==="both"?[false,true]:[qual==="min"]).map(minor=>key(o,minor));
+const recent=k=>(S.recent??={})[k]??=[];
+const percent=o=>{const l=keysOf(o).flatMap(recent);return l.length?Math.round(100*l.reduce((a,b)=>a+b,0)/l.length):0};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// every answer in the list comes up an equal number of times, as far as 10 divides
+const bag=list=>{const l=shuffle([...list]);return shuffle(Array.from({length:ROUND},(_,i)=>l[i%l.length].id))};
+function cycle(){
+  const all=S.cycle??={};
+  return all[ctxKey()]??={targets:null,left:bag(options())};
+}
+const pool=()=>{const t=q?q.targets:cycle().targets;return t?options().filter(o=>t.includes(o.id)):options()};
+function track(k,ok){
+  const c=cycle(),list=recent(k);
+  list.push(ok?1:0);if(list.length>WINDOW)list.shift();
+  c.left.shift();
+  if(c.left.length)return "";
+  if(c.targets){c.targets=null;c.left=bag(options());return " Focus round done. Back to all answers next."}
+  const two=shuffle([...options()]).sort((a,b)=>percent(a)-percent(b)).slice(0,2);
+  c.targets=two.map(o=>o.id);c.left=bag(two);
+  return " Next up: 10 questions on your two weakest.";
+}
+// Find the note: a I IV V I cadence, then one or more scale notes to name in order
+const SCALE=[0,2,4,5,7,9,11],MAXNOTES=8;
+// always C major, so each button keeps one note name
+const NAMES=["C","D","E","F","G","A","B"],nm=d=>NAMES[d-1],seq=l=>l.map(nm).join(" – ");
+const CADENCE=[[-12,4,7,12],[-7,5,9,12],[-5,2,7,11],[-12,4,7,12]];
+const level=()=>S.level??=1;
+const block=()=>S.block??={done:0,right:0};
+const noteOf=(d,r)=>r+12+SCALE[d-1];
+const ALL=[1,2,3,4,5,6,7];
+// the same percentage that "Your accuracy" shows
+const noteRate=d=>{const t=S["n:"+d];return t?t[0]/t[1]:1};
+const noteText=d=>nm(d)+(S["n:"+d]?` (${Math.round(100*noteRate(d))}%)`:"");
+// chosen once, when a focus round starts
+const lowest=()=>shuffle([...ALL]).sort((x,y)=>noteRate(x)-noteRate(y)).slice(0,3).sort();
+function stopSound(){
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume();
+  voices.forEach(o=>{try{o.stop()}catch(e){}});voices=[];
+  timers.forEach(clearTimeout);timers=[];light([]);
+}
+function playNotes(degrees,show,cadence){
+  stopSound();
+  let at=.05;
+  if(cadence){
+    CADENCE.forEach((c,i)=>c.forEach((x,j)=>tone(q.root+x,ctx.currentTime+at+i*.7,i===3?1.2:.7,j?.065:.17)));
+    at+=3.6;
+  }
+  degrees.forEach((d,i)=>{
+    const m=noteOf(d,q.root),when=at+i*.85;
+    tone(m,ctx.currentTime+when,i===degrees.length-1?1.4:.8,.18);
+    if(show)timers.push(setTimeout(()=>light([],m),when*1000));
+  });
+}
+function newNotes(){
+  const notes=[],targets=block().targets,from=targets||ALL;
+  for(let i=0;i<level();i++){
+    let d;do{d=from[Math.floor(Math.random()*from.length)]}while(d===notes[i-1]);
+    notes.push(d);
+  }
+  q={notes,root:60,entry:[],targets};answered=false;render();playNotes(notes,false,true);
+  $("msg").textContent=notes.length===1?"Which note was it?":`Tap the ${notes.length} notes in order.`;
+}
+function tapNote(d){
+  if(!q)return;
+  if(answered){playNotes([d],true);return}
+  if(q.targets&&!q.targets.includes(d))return;
+  q.entry.push(d);
+  if(q.entry.length<q.notes.length){render();return}
+  answered=true;total++;
+  const ok=q.notes.every((x,i)=>x===q.entry[i]);
+  q.notes.forEach((x,i)=>{
+    const s=S["n:"+x]??=[0,0];s[1]++;if(q.entry[i]===x)s[0]++;
+  });
+  if(ok){right++;streak++}else streak=0;
+  const b=block();b.done++;if(ok)b.right++;
+  let note="";
+  if(b.done>=10){
+    const before=level();
+    S.block={done:0,right:0};
+    if(b.targets)note=` Focus round done: ${b.right} of 10. Back to a regular round.`;
+    else{
+      if(b.right>=8)S.level=Math.min(MAXNOTES,before+1);
+      else if(b.right<=3)S.level=Math.max(1,before-1);
+      note=` You got ${b.right} of 10. `+(S.level>before?"Level up: ":S.level<before?"One note fewer: ":"Staying at ")+`${S.level} note${S.level===1?"":"s"}.`;
+      if(S.level===before){
+        S.block.targets=lowest();
+        note+=` Next, 10 questions on ${S.block.targets.map(noteText).join(", ")}.`;
+      }
+    }
+  }
+  save();render();
+  playNotes(q.notes,true);
+  $("msg").textContent=(ok?"Correct: "+seq(q.notes)+".":"It was "+seq(q.notes)+", you answered "+seq(q.entry)+".")+note;
+}
+function renderNotes(){
+  const targets=q?q.targets:block().targets;
+  $("answers").replaceChildren(...(targets||ALL).map(d=>{
+    const b=document.createElement("button");b.textContent=nm(d);b.disabled=!q;b.onclick=()=>tapNote(d);
+    if(answered&&q.notes.includes(d)){b.className="good";b.textContent="✓ "+nm(d)}
+    else if(answered&&q.entry.includes(d)){b.className="bad";b.textContent="✗ "+nm(d)}
+    return b;
+  }));
+  if(q&&!answered&&q.notes.length>1){
+    const u=document.createElement("button");u.textContent="Undo";u.disabled=!q.entry.length;u.onclick=undo;
+    $("answers").append(u);
+  }
+  const n=level(),b=block(),num=answered?(b.done||10):b.done+1;
+  let text=`${n} note${n===1?"":"s"} · question ${num} of 10`+(b.done?` · ${b.right} of ${b.done} correct`:"");
+  if(targets)text=`Focus round on ${targets.map(noteText).join(", ")} · `+text;
+  if(answered&&!b.done)text="Set of 10 finished";
+  if(q&&!answered&&q.notes.length>1)text+=" · your answer: "+q.notes.map((x,i)=>q.entry[i]?nm(q.entry[i]):"_").join(" ");
+  $("focus").textContent=text;
+}
+const undo=()=>{if(q&&!answered&&q.entry?.length){q.entry.pop();render()}};
+function newQuestion(){
+  if(mode==="note"){newNotes();return}
+  const prev=q?.root;q=null;
+  const c=cycle(),move=options().find(o=>o.id===c.left[0]);
+  const minor=mode==="chord"&&(qual==="both"?Math.random()<.5:qual==="min");
+  let root;do{root=53+Math.floor(Math.random()*12)}while(root===prev);
+  const way=dir==="mixed"?["up","down","together"][Math.floor(Math.random()*3)]:dir;
+  q={move,root,minor,dir:way,targets:c.targets,number:ROUND-c.left.length+1};answered=false;render();play(move);
+  $("msg").textContent=mode==="int"?"Which interval did you hear?":"Which movement did you hear?";
+}
+function answer(m){
+  if(answered){play(m,true);return}
+  answered=true;total++;
+  const k=mode==="int"?"i:"+q.move.id:key(q.move,q.minor);
+  const ok=m===q.move,s=S[k]??=[0,0];
+  s[1]++;if(ok){s[0]++;right++;streak++}else streak=0;
+  const note=track(k,ok);
+  save();render(m);
+  play(q.move,true);
+  const n=x=>mode==="int"?x.name:label(x,q.minor),kind=mode==="int"?"":" ("+(q.minor?"minor":"major")+" chord)";
+  $("msg").textContent=(ok?"Correct: "+n(q.move):"That was "+n(q.move)+", not "+n(m))+kind+". Tap any answer to hear and see it from the same note."+note;
+}
+function light(held,...moving){
+  document.querySelectorAll("#keys rect").forEach(k=>{
+    const m=+k.dataset.m-SHIFT;
+    k.classList.toggle("held",held.includes(m));k.classList.toggle("lit",moving.includes(m));
+  });
+}
+// one line per chord note (1 bottom, 3 middle, 5 top); with a move, that note's line steps up or down and back
+function draw(move,minor){
+  $("lines").innerHTML=[["1",92],["3",60],["5",28]].map(([deg,y])=>{
+    const on=move&&move.deg===deg;
+    // half step = 12, whole step = 20; corners fall where the notes change in the audio
+    const by=on?tune(move.path[1],minor)-tune(move.path[0],minor):0,Y=y-Math.sign(by)*(Math.abs(by)>1?20:12);
+    const d=on?`M26 ${y}H152L168 ${Y}H312L328 ${y}H574`:`M26 ${y}H574`;
+    const cls=on?"line move":"line";
+    return `<path class="${cls}" pathLength="1" d="${d}"/><circle cx="14" cy="${y}" r="11"/><text x="14" y="${y+4}">${deg==="3"&&minor?"♭3":deg}</text>`;
+  }).join("");
+}
+function keyboard(){
+  let white="",black="",x=0;
+  for(let m=24;m<73;m++){
+    if([1,3,6,8,10].includes(m%12))black+=`<rect class="b" data-m="${m}" x="${x-6}" y="0" width="12" height="48"/>`;
+    else{white+=`<rect class="w" data-m="${m}" x="${x}" y="0" width="20" height="80"/>`;x+=20}
+  }
+  $("keys").innerHTML=white+black;
+  draw();
+}
+function render(chosen){
+  const restart=()=>{save();q=null;answered=false;timers.forEach(clearTimeout);voices.forEach(o=>{try{o.stop()}catch(e){}});light([]);draw();$("msg").textContent="Press play when you're ready.";render()};
+  const chooser=(el,list,current,pick)=>$(el).replaceChildren(...list.map(([id,text])=>{
+    const b=document.createElement("button");b.textContent=text;b.setAttribute("aria-pressed",id===current);
+    b.onclick=()=>{pick(id);restart()};
+    return b;
+  }));
+  const int=mode==="int";
+  chooser("modes",[["chord","Chord movements"],["int","Intervals"],["note","Find the note"]],mode,id=>mode=S.mode=id);
+  const note=mode==="note";
+  if(note)chooser("quals",[]);else if(int)chooser("quals",DIRS,dir,id=>dir=S.dir=id);else chooser("quals",QUALS,qual,id=>qual=S.qual=id);
+  chooser("sets",int||note?[]:SETS,set,id=>set=S.set=id);
+  $("sets").toggleAttribute("hidden",int||note);$("lines").toggleAttribute("hidden",int||note);
+  $("quals").toggleAttribute("hidden",note);$("answers").classList.toggle("notes",note);
+  $("intro").textContent=note?"A I – IV – V – I progression in C major, then a note. Which note is it?":int?"Two notes play. Which interval is it?":"A chord plays and one of its notes moves. Which movement was it?";
+  if(note)renderNotes();else{
+  const name=o=>int?o.name:label(o,qual==="min");
+  $("answers").replaceChildren(...pool().map(m=>{
+    const text=name(m);
+    const b=document.createElement("button");b.textContent=text;b.disabled=!q;b.onclick=()=>answer(m);
+    if(answered&&m===q.move){b.className="good";b.textContent="✓ "+text}
+    else if(answered&&m===chosen){b.className="bad";b.textContent="✗ "+text}
+    return b;
+  }));
+  const c=cycle(),targets=q?q.targets:c.targets,number=q?q.number:ROUND-c.left.length+1;
+  $("focus").textContent=targets
+    ?`Focus round, question ${number} of 10: `+options().filter(o=>targets.includes(o.id)).map(o=>`${name(o)} (${percent(o)}%)`).join(" and ")
+    :`General round, question ${number} of 10`;
+  }
+  $("play").textContent=!q?"Play first question":answered?"Next":"Play again";
+  $("repeat").disabled=!q;
+  $("score").textContent=`${right} of ${total} · streak ${streak}`;
+  const row=(k,text)=>{if(!S[k])return "";const [c,t]=S[k];return `<tr><td>${text}</td><td>${Math.round(100*c/t)}% of ${t}</td></tr>`};
+  const rows=[...[false,true].flatMap(minor=>MOVES.map(m=>row(key(m,minor),(minor?"Minor ":"Major ")+label(m,minor)))),...INTERVALS.map(o=>row("i:"+o.id,o.name)),...SCALE.map((x,i)=>row("n:"+(i+1),"Note "+NAMES[i]))];
+  $("stats").innerHTML=rows.join("")||"<tr><td>Answer a question to see your accuracy here.</td></tr>";
+}
+const replay=()=>!q?newQuestion():mode==="note"?playNotes(q.notes,answered,true):play(q.move,answered);
+$("play").onclick=()=>!q||answered?newQuestion():replay();
+$("repeat").onclick=replay;
+$("reset").onclick=()=>{S={set,qual,mode,dir};right=total=streak=0;save();render()};
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest("details"))return;
+  if(e.code==="Space"){e.preventDefault();if(!e.repeat)answered?newQuestion():replay()}
+  else if(e.key==="Enter"&&answered){e.preventDefault();newQuestion()}
+  else if(mode==="note"){const d=NAMES.indexOf(e.key.toUpperCase())+1||(e.key>="1"&&e.key<="7"?+e.key:0);
+    if(d)tapNote(d);else if(e.key==="Backspace"){e.preventDefault();undo()}}
+  else if(q&&pool()[e.key-1])answer(pool()[e.key-1]);
+});
+// stops a focused button from also being clicked when Space is released
+document.addEventListener("keyup",e=>{if(e.code==="Space"&&!e.target.closest("details"))e.preventDefault()});
+keyboard();render();
+</script>
+
+</body></html>
